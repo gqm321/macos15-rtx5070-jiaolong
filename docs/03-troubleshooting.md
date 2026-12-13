@@ -192,16 +192,31 @@ the same way a USB Bluetooth dongle solves the next item.
 
 ---
 
-## 6. Internal Bluetooth does not work
+## 6. Internal Bluetooth (works with BlueToolFixup + `/etc/bluetool` firmware)
 
-**Symptom.** No Bluetooth hardware in System Settings; a USB BT dongle works fine (A2DP audio verified).
+**Initial symptom.** No Bluetooth hardware in System Settings; a USB BT dongle worked fine.
 
-**Cause.** The MT7922's Bluetooth half is a USB device `0489:E0D8`. The YYavic kext contains 27
-`IOProviderMergeProperties` personalities that **rewrite other MT7922 Bluetooth IDs into `0489:E0D8`** —
-i.e. `0489:E0D8` is the ID it *presents*, not one it drives. Our device already has that ID, and there is
-no MT7922 Bluetooth transport in macOS.
+**Earlier misdiagnosis.** We first read `YYavicWiFi`'s 27 `IOProviderMergeProperties` personalities
+that rewrite MT7922 USB IDs into `0489:E0D8` as meaning `0489:E0D8` had no macOS driver. In fact,
+the hardware USB device on this laptop is AzureWave **`13D3:3585`** (`5075:13701`, `UsbDeviceSignature
+<d3138535...>`), and **`0489:E0D8` is the exact ID macOS 15's own `bluetoothd` expects** for its
+built-in MediaTek `SRS_7922` USB path. `YYavicWiFi` 0.7.2+ was already doing two of the four
+required steps (masking `13D3:3585` → `0489:E0D8` in `IOService`, and setting
+`bluetoothInternalControllerInfo` = 14 zero bytes plus `bluetoothExternalDongleFailed` = `00` in
+NVRAM).
 
-**Status.** Not fixable without a new driver. Use a USB BT dongle.
+**What was missing (fixed 2026-12-13).**
+
+1. **`BlueToolFixup.kext` (2.7.2, from `acidanthera/BrcmPatchRAM`)** in `EFI/OC/Kexts/` and enabled in
+   `Kernel → Add` immediately after `Lilu.kext` (`MinKernel = 21.0.0`). Without it, macOS falls back
+   to a `BCM_4350C2` UART placeholder and keeps Bluetooth off. (On macOS 15, BlueToolFixup needs no
+   binary patch.)
+2. **Firmware on the Data volume**: copy `BT_RAM_CODE_MT7922_1_1_hdr.bin` (from `YYavicWiFi`'s
+   `Bluetooth/` directory) to `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin` (`0644`, `root:wheel`).
+
+**Verified result (2026-12-13, macOS 15.8.3 / 24H241).** `system_profiler SPBluetoothDataType` reports
+`Chipset: SRS_7922`, `Transport: USB`, `Vendor ID: 0x004C (Apple)`, `State: On`; Cleer ARC 3
+Bluetooth headset pairs and plays audio normally. (`build-efi-ref.py --bt` adds `BlueToolFixup.kext`.)
 
 ---
 
@@ -445,6 +460,6 @@ If `Misc>Debug>Target` has the file bit (`0x40`) but `DisplayLevel` is only `ERR
 | Removing `SSDT-EC` to expose the real EC | boot hangs (AppleACPIEC on this EC) |
 | AppleALC (official build) with various `layout-id`s | codec `0x14f11f87` is not in AppleALC at all |
 | VoodooHDA 3.6.8 with retargeted match | loads, still no audio devices |
-| Internal MT7922 Bluetooth | no macOS transport exists |
+| `YYavicWiFi` alone without `BlueToolFixup` / `/etc/bluetool` firmware | macOS keeps BT off on a `BCM_4350C2` UART placeholder; resolved by adding `BlueToolFixup.kext` 2.7.2 + `BT_RAM_CODE_MT7922_1_1_hdr.bin` |
 | HiDPI custom framebuffers (BetterDisplay / one-key-hidpi) | driver rejects the mode |
 | Using `nvme0n1` / `nvme1n1` in scripts | breaks on the next reboot |

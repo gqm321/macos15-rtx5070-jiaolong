@@ -16,6 +16,7 @@ python3 tools/baremetal/build-efi-ref.py [flags] --out <image>
 | `--cores N` | rewrites the four `algrey | Force cpuid_cores_per_package` patches to `N` (12 for 7845HX; the reference used 16) |
 | `--wifi` | adds `YYavicWiFi.kext` and appends `yyavic-cc=CN` to boot-args |
 | `--wifi-noverify` | also appends `-yyavicnoverify` (required on 15.8.2 and 15.8.3: YYavicWiFi 0.7.x only accepts 24H32) |
+| `--bt` | adds `BlueToolFixup.kext` right after `Lilu.kext` (`MinKernel = 21.0.0`); pair with `YYavicWiFi` 0.7.2+ and `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin` for MT7922 Bluetooth |
 | `--voodoo-i2c` | adds VoodooI2C 2.9.1 + VoodooI2CHID, disables the PS/2 `VoodooInput`, appends `-vi2c-force-polling` |
 | `--restrictevents` | enables `RestrictEvents.kext` with `revpatch=sbvmm,cpuname` / `revcpuname=AMD Ryzen 9 7845HX` (update visibility) |
 | `--acpibl` | appends `nvrmacpibl=1` — required for brightness |
@@ -38,7 +39,8 @@ PS/2 kexts are added by default; the image is always 512 MiB FAT32, label `EFI`.
 | `esp-baremetal-noacpibl.img` | `--cores 12 --wifi` | ruled `nvrmacpibl=1` out as the shutdown cause |
 | `esp-baremetal-ec.img` | `--cores 12 --wifi --acpibl --no-ec-ssdt` | the EC experiment that hangs boot (kept for reproduction) |
 | `esp-baremetal-audio.img` | `--cores 12 --wifi --acpibl --voodoo-hda` | VoodooHDA attempt (no audio) |
-| `esp-baremetal-sn6140.img` | `--cores 12 --wifi --wifi-noverify --voodoo-i2c --restrictevents --acpibl --shutdown-tool --sn6140-audio` | **audio works (2026-11-07)** — live ESP was patched in place; this image is the reproducible form |
+| `esp-baremetal-sn6140.img` | `--cores 12 --wifi --wifi-noverify --voodoo-i2c --restrictevents --acpibl --shutdown-tool --sn6140-audio` | audio works (2026-11-07) — live ESP was patched in place; this image is the reproducible form |
+| `esp-baremetal-bt.img` | `--cores 12 --wifi --wifi-noverify --bt --voodoo-i2c --restrictevents --acpibl --shutdown-tool --sn6140-audio` | **current daily driver (15.8.3, audio + internal BT working 2026-12-13)** — live ESP was patched in place; also requires `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin` on the Data volume |
 | `esp-baremetal-wifi.img` | `--cores 12 --wifi` (before PS/2 support existed) | first successful desktop + Wi-Fi |
 
 ## Effective configuration of the daily driver
@@ -87,6 +89,7 @@ to 8 GiB). No other BAR quirk.
 
 ```
 Lilu.kext
+BlueToolFixup.kext         (MinKernel 21.0.0; added in place 2026-12-13, or via --bt)
 VirtualSMC.kext            (AMFIPass is also enabled in the reference config)
 AppleALC.kext
 AppleMCEReporterDisabler.kext

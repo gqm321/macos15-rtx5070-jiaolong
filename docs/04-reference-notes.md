@@ -31,9 +31,10 @@ Regenerate your own with [GenSMBIOS](https://github.com/corpnewt/GenSMBIOS) or O
 | boot-args | `-v debug=0x100 keepsyms=1 nvfb=1 nvaccel=1 nvfbheads=4 -nvkmsnosmooth amfi_get_out_of_my_way=0x1 amfi=0x80 ipc_control_port_options=0 gfxrst=4` | VM-flavoured set + `npci=0x2000` | `nvfb*`/`gfxrst=4` are NullMoth-specific |
 | Kexts | Lilu, AMFIPass, AppleALC, AppleMCEReporterDisabler, NVMeFix, RealtekRTL8111, USBToolBox, UTBDefault, VirtualSMC, ForgedInvariant (RestrictEvents and WhateverGreen present but disabled) | Lilu, VirtualSMC, AMFIPass, USBPorts, VMHide | `ForgedInvariant` and `USBToolBox` matter on AMD |
 
-`--cores`, `--wifi`, `--wifi-noverify`, `--voodoo-i2c`, `--restrictevents`, `--acpibl`,
+`--cores`, `--wifi`, `--wifi-noverify`, `--bt`, `--voodoo-i2c`, `--restrictevents`, `--acpibl`,
 `--shutdown-tool` in `build-efi-ref.py` are the deltas we apply on top of it today.
-`--wifi-noverify` adds `-yyavicnoverify` (YYavicWiFi 0.7.x only accepts 24H32; 15.8.2 is 24H232, 15.8.3 is 24H241) and
+`--wifi-noverify` adds `-yyavicnoverify` (YYavicWiFi 0.7.x only accepts 24H32; 15.8.2 is 24H232, 15.8.3 is 24H241),
+`--bt` adds `BlueToolFixup.kext` after `Lilu.kext` (needed alongside `YYavicWiFi` 0.7.2+ and `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin` for internal Bluetooth), and
 `--voodoo-i2c` adds VoodooI2C 2.9.1 + VoodooI2CHID + `-vi2c-force-polling` for the I2C touchpad.
 `--restrictevents` enables `RestrictEvents` with `revpatch=sbvmm,cpuname` to make the 15.8.2 update
 appear in System Settings; the `cpuname` part is cosmetic (the reference EFI came from an 8945HX
@@ -90,7 +91,8 @@ Driver boot-args we enumerated from the source/binary (useful when you suspect t
 | ForgedInvariant | https://github.com/ChefKissInc/ForgedInvariant |
 | RealtekRTL8111 | https://github.com/Mieze/RTL8111_driver_for_OS_X |
 | AppleMCEReporterDisabler | https://github.com/acidanthera/bugtracker (attached in the AMD guides) |
-| YYavicWiFi (MT7922) | https://github.com/yusufcanyavic/YYavicWiFi (`0.7.3`, was 0.7.2; needs `-yyavicnoverify` on 15.8.2 / 15.8.3) |
+| YYavicWiFi (MT7922) | https://github.com/yusufcanyavic/YYavicWiFi (`0.7.3`, was 0.7.2; needs `-yyavicnoverify` on 15.8.2 / 15.8.3; `Bluetooth/BT_RAM_CODE_MT7922_1_1_hdr.bin` goes to `/etc/bluetool/`) |
+| BlueToolFixup (MT7922 BT) | https://github.com/acidanthera/BrcmPatchRAM/releases (`2.7.2`, unmodified on macOS 15; required with `YYavicWiFi` 0.7.2+ and `/etc/bluetool` firmware) |
 | NullMoth 1401 / NVIDIA driver | https://github.com/nullmoth/nvidia-macos-driver (releases) |
 
 Expected tree layout for `build-efi-ref.py`:
@@ -98,6 +100,7 @@ Expected tree layout for `build-efi-ref.py`:
 ```
 reference-efi/                 OpenCore tree (BOOT/ + OC/{OpenCore.efi,config.plist,Drivers,Kexts,Tools,ACPI})
 kexts/yyavic/YYavicWiFi.kext
+kexts/yyavic-bt/BlueToolFixup.kext        (optional, --bt)
 kexts/voodoo-ps2/VoodooPS2Controller.kext
 kexts/voodoo-i2c/VoodooI2C.kext
 kexts/voodoo-i2c/VoodooI2CHID.kext

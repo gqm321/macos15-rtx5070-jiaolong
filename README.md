@@ -6,10 +6,11 @@ GPU passthrough, then **migrated to a bare-metal partition** driven by a self-bu
 bare-metal install was later updated in place to **15.8.2 (24H232)** and then **15.8.3 (24H241)**.
 
 > **TL;DR** — bare metal is usable: desktop, Metal 3, brightness keys/slider, internal keyboard,
-> Wi-Fi, the I2C touchpad and **internal audio** all work. Audio needs the community SN6140
-> AppleALC (layout 15) — upstream AppleALC has no entry for this codec. Internal Bluetooth (MT7922) is
-> unsupported. macOS 15.8.2 fixed the S5 shutdown reset; the OpenCore "Shutdown" item is kept as a
-> fallback.
+> Wi-Fi, **internal Bluetooth**, the I2C touchpad and **internal audio** all work. Audio needs the
+> community SN6140 AppleALC (layout 15) — upstream AppleALC has no entry for this codec. Internal
+> Bluetooth (MT7922) uses `YYavicWiFi` 0.7.2+'s USB ID masking + NVRAM setup together with
+> `BlueToolFixup.kext` and `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin`. macOS 15.8.2 fixed the S5
+> shutdown reset; the OpenCore "Shutdown" item is kept as a fallback.
 
 ---
 
@@ -21,7 +22,7 @@ bare-metal install was later updated in place to **15.8.2 (24H232)** and then **
 | dGPU | NVIDIA RTX 5070 Laptop (GB206M, 8 GB) | `01:00.0`, internal panel wired to it (MUX) |
 | iGPU | AMD Raphael `1002:164e` | must be **disabled** in macOS (`disable-gpu`) |
 | Panel | NE160QDM-NZL, 2560×1600 **300 Hz** | macOS runs 2048×1280 @ 300 Hz scaled mode |
-| Wi-Fi | MediaTek MT7922 (`14C3:7922`) | works; its Bluetooth half is USB `0489:E0D8` and does **not** work |
+| Wi-Fi / BT | MediaTek MT7922 (`14C3:7922`) | Wi-Fi works via YYavicWiFi; BT half (`13D3:3585`, masked to `0489:E0D8` by YYavicWiFi) works with BlueToolFixup + `/etc/bluetool/` firmware |
 | Ethernet | Realtek RTL8125 | no macOS driver available |
 | Audio | **Conexant SN6140** (`14F1:1F87`, subsystem `1D05:3010`) | works with the community layout 15 AppleALC build; upstream AppleALC has no entry |
 | Input | internal keyboard is **PS/2 (i8042)**; touchpad is I2C HID (`093A:0255`) | keyboard needs VoodooPS2; touchpad needs VoodooI2C |
@@ -73,7 +74,7 @@ with a self-built OpenCore. See [`docs/02-baremetal-route.md`](docs/02-baremetal
 | External mouse / USB | ✅ | |
 | Touchpad | ✅ | `093A:0255` I2C HID; VoodooI2C 2.9.1 + VoodooI2CHID + `-vi2c-force-polling` |
 | Internal audio | ✅ | community SN6140 AppleALC (layout 15) + `alcid=15`; speakers, wired-headphone output, mic input and headphone hot-plug verified 2026-11-07, Bilibili playback in sync. Sleep/wake and cold-boot stability not yet recorded |
-| Internal Bluetooth | ❌ | no MT7922 BT transport in macOS; a USB BT dongle works (A2DP verified) |
+| Internal Bluetooth | ✅ | YYavicWiFi 0.7.3 (masks `13D3:3585` → `0489:E0D8`, sets NVRAM keys) + BlueToolFixup 2.7.2 + `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin`; `Chipset: SRS_7922`, Bluetooth headset audio verified 2026-12-13 |
 | Battery | ❌ | the real EC is shadowed by a fake one; enabling it hangs boot |
 | Shut down | ✅ | fixed by macOS 15.8.2; the OpenCore "Shutdown" item is kept as a fallback |
 | Resolution / HiDPI | 🟡 | 1280×800 is the only crisp mode; the driver rejects custom HiDPI framebuffers |
@@ -135,10 +136,10 @@ attic/                      retired GRUB entry and systemd unit, kept verbatim
 # 0) deps: python3 + pyfatfs (builds the FAT32 image entirely in user space, no root needed)
 python3 -m pip install --target .pylib pyfatfs
 
-# 1) build the ESP image (brightness arg, Wi-Fi + 15.8.2 gate bypass, PS/2 keyboard,
-#    I2C touchpad, RestrictEvents for update visibility, Shutdown menu item kept as a fallback)
-python3 tools/baremetal/build-efi-ref.py --cores 12 --wifi --wifi-noverify \
-        --voodoo-i2c --restrictevents --acpibl --shutdown-tool --out esp-baremetal.img
+# 1) build the ESP image (brightness arg, Wi-Fi + 15.8.2/15.8.3 gate bypass, BlueToolFixup for MT7922 BT,
+#    PS/2 keyboard, I2C touchpad, RestrictEvents for update visibility, Shutdown menu item kept as a fallback)
+python3 tools/baremetal/build-efi-ref.py --cores 12 --wifi --wifi-noverify --bt \
+        --voodoo-i2c --restrictevents --acpibl --shutdown-tool --sn6140-audio --out esp-baremetal.img
 
 # 2) flash it to p4 (⚠️ by-id only — nvme0n1/nvme1n1 swap on this machine)
 sudo dd if=esp-baremetal.img \
@@ -146,9 +147,9 @@ sudo dd if=esp-baremetal.img \
 ```
 
 `build-efi-ref.py` expects `reference-efi/` (the OpenCore + kext tree) and `kexts/` (YYavicWiFi,
-VoodooPS2, VoodooI2C/VoodooI2CHID, VoodooHDA) next to the repo root. Those third-party binaries are
-**not** included here; see [`docs/04-reference-notes.md`](docs/04-reference-notes.md) for how to
-obtain them.
+BlueToolFixup, VoodooPS2, VoodooI2C/VoodooI2CHID, SN6140 AppleALC, VoodooHDA) next to the repo root.
+Those third-party binaries are **not** included here; see [`docs/04-reference-notes.md`](docs/04-reference-notes.md)
+for how to obtain them (and for the one-time `/etc/bluetool/BT_RAM_CODE_MT7922_1_1_hdr.bin` firmware copy).
 
 ---
 

@@ -10,6 +10,7 @@
   - cpuid_cores_per_package: 16（8945HX 是 16 核）-> 12（7845HX 是 12 核）
   - 可选 --wifi：加 YYavicWiFi.kext（MT7922），默认不加
   - 可选 --wifi-noverify：再加 -yyavicnoverify（15.8.2/15.8.3 需要；0.7.x 只认 24H32）
+  - 可选 --bt：加 BlueToolFixup.kext（配合 YYavicWiFi 0.7.2+ 与 /etc/bluetool 固件启用 MT7922 蓝牙）
   - 可选 --voodoo-i2c：加 VoodooI2C/VoodooI2CHID 和 -vi2c-force-polling（I2C 触控板）
   - 可选 --sn6140-audio：换成社区 SN6140 定制版 AppleALC（layout 15）+ alcid=15
 其余（SMBIOS MacPro7,1 / ACPI SSDT / 27 条内核补丁 / IONDRVFramebuffer Block /
@@ -36,6 +37,7 @@ PS2_ROOT = os.path.join(W, "kexts", "voodoo-ps2", "VoodooPS2Controller.kext")
 HDA_ROOT = os.path.join(W, "kexts", "voodoo-hda", "VoodooHDA.kext")
 # 社区定制版 AppleALC（SN6140 / layout 15），由 fetch-sn6140-applealc.sh 下载
 SN6140_ROOT = os.path.join(W, "kexts", "applealc-sn6140", "AppleALC.kext")
+BT_ROOT = os.path.join(W, "kexts", "yyavic-bt", "BlueToolFixup.kext")
 I2C_ROOT = os.path.join(W, "kexts", "voodoo-i2c")
 SHUTDOWN_TOOL = os.path.join(W, "tools", "efi", "ResetSystem.efi")
 PS2_ENTRIES = [
@@ -90,6 +92,8 @@ def main():
     ap.add_argument("--wifi", action="store_true", help="加 YYavicWiFi.kext（MT7922）")
     ap.add_argument("--wifi-noverify", action="store_true",
                     help="给 YYavicWiFi 加 -yyavicnoverify（15.8.2/15.8.3 需要；0.7.x 只认 24H32）")
+    ap.add_argument("--bt", action="store_true",
+                    help="加 BlueToolFixup.kext（配合 YYavicWiFi 0.7.2+ 与 /etc/bluetool 固件启用 MT7922 原生蓝牙）")
     ap.add_argument("--voodoo-i2c", action="store_true",
                     help="加 VoodooI2C + VoodooI2CHID（I2C 触控板）并加 -vi2c-force-polling")
     ap.add_argument("--restrictevents", action="store_true",
@@ -114,6 +118,9 @@ def main():
     if a.sn6140_audio and not os.path.isdir(SN6140_ROOT):
         sys.exit(f"缺 SN6140 定制版 AppleALC: {SN6140_ROOT}\n"
                  f"先跑 tools/baremetal/fetch-sn6140-applealc.sh")
+    if a.bt and not os.path.isdir(BT_ROOT):
+        sys.exit(f"缺 BlueToolFixup: {BT_ROOT}\n"
+                 f"从 acidanthera/BrcmPatchRAM release 解出 BlueToolFixup.kext 放进去")
 
     if not os.path.isdir(os.path.join(SRC, "OC")):
         sys.exit(f"缺参考 EFI 树: {SRC}")
@@ -143,6 +150,9 @@ def main():
     if a.wifi:
         copy_tree(fs, os.path.join(W, "kexts", "yyavic", "YYavicWiFi.kext"),
                   "/EFI/OC/Kexts/YYavicWiFi.kext")
+
+    if a.bt:
+        copy_tree(fs, BT_ROOT, "/EFI/OC/Kexts/BlueToolFixup.kext")
 
     if a.voodoo_i2c:
         for name in ("VoodooI2C.kext", "VoodooI2CHID.kext"):
@@ -207,6 +217,27 @@ def main():
                 "ExecutablePath": "Contents/MacOS/VoodooHDA", "MaxKernel": "",
                 "MinKernel": "", "PlistPath": "Contents/Info.plist",
             })
+
+    # --- 可选：BlueToolFixup（必须排在 Lilu 之后；配合 YYavicWiFi 0.7.2+ 与 /etc/bluetool 固件）---
+    if a.bt:
+        existing_bt = next((k for k in pl["Kernel"]["Add"]
+                            if k["BundlePath"] == "BlueToolFixup.kext"), None)
+        if existing_bt is not None:
+            existing_bt["Enabled"] = True
+        else:
+            bt_entry = {
+                "Arch": "Any", "BundlePath": "BlueToolFixup.kext",
+                "Comment": "BrcmPatchRAM BlueToolFixup (MT7922 Bluetooth on macOS 15)",
+                "Enabled": True, "ExecutablePath": "Contents/MacOS/BlueToolFixup",
+                "MaxKernel": "", "MinKernel": "21.0.0",
+                "PlistPath": "Contents/Info.plist",
+            }
+            lilu_idx = next((i for i, k in enumerate(pl["Kernel"]["Add"])
+                             if k["BundlePath"] == "Lilu.kext"), None)
+            if lilu_idx is not None:
+                pl["Kernel"]["Add"].insert(lilu_idx + 1, bt_entry)
+            else:
+                pl["Kernel"]["Add"].append(bt_entry)
 
     # --- 可选：Wi-Fi ---
     if a.wifi:
